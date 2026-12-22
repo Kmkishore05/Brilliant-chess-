@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brilliant Chess</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="splash"><div class="knight">♞</div><h1>Brilliant Chess</h1><div class="bar"></div><p>Created by Yukesh &amp; Kishore</p></div>
+
+<main id="menu">
+  <h1>Brilliant Chess</h1>
+  <button id="offlineBtn">Play on this device</button>
+  <button id="hostBtn">Create online match</button>
+  <div class="join">
+    <input id="codeInput" placeholder="Room code" maxlength="6" aria-label="Room code">
+    <button id="joinBtn">Join match</button>
+  </div>
+  <div id="lobby" hidden>
+    <p>Scan with the other phone’s camera</p>
+    <div id="qr"></div>
+    <p>Room code: <b id="code"></b></p>
+  </div>
+  <p id="msg" role="status"></p>
+  <p>Created by Yukesh &amp; Kishore</p>
+</main>
+
+<main id="game" hidden>
+  <p id="status" role="status"></p>
+  <p class="taken" id="takenTop"></p>
+  <div id="board"></div>
+  <p class="taken" id="takenBottom"></p>
+  <div class="actions">
+    <button id="undoBtn">Undo</button>
+    <button id="flipBtn">Flip board</button>
+    <button id="newBtn">New game</button>
+    <button id="exitBtn">Exit</button>
+  </div>
+</main>
+
+<div id="promo" hidden><div></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="chess.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
+<link rel="icon" type="image/x-icon" href="logo.png">
