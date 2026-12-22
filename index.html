@@ -12,18 +12,9 @@
 
 <main id="menu">
   <h1>Brilliant Chess</h1>
-  <button id="offlineBtn">Play on this device</button>
-  <button id="hostBtn">Create online match</button>
-  <div class="join">
-    <input id="codeInput" placeholder="Room code" maxlength="6" aria-label="Room code">
-    <button id="joinBtn">Join match</button>
-  </div>
-  <div id="lobby" hidden>
-    <p>Scan with the other phone’s camera</p>
-    <div id="qr"></div>
-    <p>Room code: <b id="code"></b></p>
-  </div>
-  <p id="msg" role="status"></p>
+  <button id="aiBtn">Play vs computer</button>
+  <select id="level" aria-label="Difficulty"><option value="1">Easy</option><option value="2" selected>Medium</option><option value="3">Hard</option></select>
+  <button id="offlineBtn">Two players</button>
   <p>Created by Yukesh &amp; Kishore</p>
 </main>
 
@@ -42,8 +33,6 @@
 
 <div id="promo" hidden><div></div></div>
 
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="chess.js"></script>
 <script src="app.js"></script>
 </body>
