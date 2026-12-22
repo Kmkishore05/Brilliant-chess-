@@ -1,16 +1,16 @@
 const $ = id => document.getElementById(id);
 const GLYPH = { k:'♚', q:'♛', r:'♜', b:'♝', n:'♞', p:'♟\uFE0E' };
-const PREFIX = 'brilliant-chess-';
-let state, history = [], sel = -1, targets = [], flipped = false, online = false, myColor = 'w', peer, conn, notice = '';
+let state, history = [], sel = -1, targets = [], flipped = false, vsAI = false, timer;
 
-function start(isOnline, color = 'w') {
-  online = isOnline; myColor = color; flipped = color === 'b';
+function start(ai) {
+  vsAI = ai; flipped = false;
   $('menu').hidden = true; $('game').hidden = false;
-  $('undoBtn').hidden = $('flipBtn').hidden = online;
+  $('flipBtn').hidden = ai;
   reset();
 }
 function reset() {
-  state = newState(); history = []; sel = -1; targets = []; notice = '';
+  clearTimeout(timer);
+  state = newState(); history = []; sel = -1; targets = [];
   $('promo').hidden = true;
   render();
 }
@@ -33,8 +33,8 @@ function render(animate) {
   if (animate && state.last) slide(...state.last);
 
   const turn = state.t === 'w' ? 'White' : 'Black';
-  $('status').textContent = notice || over ||
-    (online ? (state.t === myColor ? 'Your turn' : "Opponent’s turn") : `${turn} to move`) + (check ? ' (check)' : '');
+  $('status').textContent = over ||
+    (vsAI ? (state.t === 'w' ? 'Your turn' : 'Computer is thinking…') : `${turn} to move`) + (check ? ' (check)' : '');
 
   const taken = { w: '', b: '' };
   [...history, state].forEach(s => {
@@ -55,7 +55,7 @@ function slide(from, to) {
 }
 
 function tap(i) {
-  if (notice || result(state) || (online && state.t !== myColor)) return;
+  if (result(state) || (vsAI && state.t === 'b')) return;
   if (targets.includes(i)) {
     const from = sel, p = state.b[from];
     if (p.toLowerCase() === 'p' && (i < 8 || i > 55)) return choosePromotion(from, i);
@@ -79,76 +79,65 @@ function choosePromotion(from, to) {
   $('promo').hidden = false;
 }
 
-function play(from, to, promo = 'q', remote = false) {
+function play(from, to, promo = 'q') {
   history.push(state);
   state = makeMove(state, from, to, promo);
   sel = -1; targets = [];
-  if (online && !remote) conn.send({ type: 'move', from, to, promo });
   render(true);
+  if (vsAI && state.t === 'b' && !result(state)) timer = setTimeout(computerMove, 400);
 }
 
-// ---------- Online play (WebRTC through PeerJS) ----------
-const say = text => $('msg').textContent = text;
+// ---------- Computer player (plays Black) ----------
+const VALUE = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
 
-function connect(c, color) {
-  conn = c;
-  c.on('open', () => { say(''); start(true, color); });
-  c.on('data', d => {
-    if (d.type === 'new') return reset();
-    const p = state.b[d.from];
-    if (d.type === 'move' && p && p !== ' ' && colorOf(p) === state.t && state.t !== myColor &&
-        legal(state, d.from).includes(d.to) && 'qrbn'.includes(d.promo))
-      play(d.from, d.to, d.promo, true);
+// Score from the point of view of the side to move
+function evaluate(s) {
+  let score = 0;
+  s.b.forEach((p, i) => {
+    if (p === ' ') return;
+    const type = p.toLowerCase(), r = i >> 3, f = i % 8;
+    let v = VALUE[type];
+    if (type === 'p') v += (colorOf(p) === 'w' ? 6 - r : r - 1) * 8;
+    if ('pnbq'.includes(type)) v += (6 - Math.abs(3.5 - r) - Math.abs(3.5 - f)) * 5;
+    score += colorOf(p) === s.t ? v : -v;
   });
-  c.on('close', () => { notice = 'Opponent disconnected. Press Exit to start again.'; render(); });
+  return score;
 }
 
-function makePeer(id) {
-  if (typeof Peer === 'undefined') { say('Online play needs an internet connection.'); return null; }
-  peer?.destroy();
-  peer = id ? new Peer(id) : new Peer();
-  peer.on('error', e => say(e.type === 'peer-unavailable' ? 'Room not found. Check the code.' : 'Connection failed. Try again.'));
-  return peer;
+const allMoves = s => s.b.flatMap((p, from) => p !== ' ' && colorOf(p) === s.t ? legal(s, from).map(to => [from, to]) : [])
+  .sort((a, b) => (VALUE[s.b[b[1]].toLowerCase()] || 0) - (VALUE[s.b[a[1]].toLowerCase()] || 0));
+
+function search(s, depth, alpha, beta) {
+  if (s.half >= 100 || s.seen[key(s)] >= 3) return 0;
+  const moves = allMoves(s);
+  if (!moves.length) return inCheck(s.b, s.t) ? -100000 - depth : 0;
+  if (!depth) return evaluate(s);
+  for (const [from, to] of moves) {
+    const score = -search(makeMove(s, from, to), depth - 1, -beta, -alpha);
+    if (score >= beta) return beta;
+    if (score > alpha) alpha = score;
+  }
+  return alpha;
 }
 
-function host() {
-  const code = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random() * 32 | 0]).join('');
-  if (!makePeer(PREFIX + code)) return;
-  say('Creating room…');
-  peer.on('open', () => {
-    say('Waiting for your opponent…');
-    $('lobby').hidden = false;
-    $('code').textContent = code;
-    $('qr').innerHTML = '';
-    new QRCode($('qr'), { text: location.href.split(/[?#]/)[0] + '?room=' + code, width: 180, height: 180 });
-  });
-  peer.on('connection', c => {
-    if (conn) return c.on('open', () => c.close());
-    connect(c, 'w');
-  });
+function computerMove() {
+  const depth = +$('level').value - 1;
+  let best, bestScore = -Infinity;
+  for (const [from, to] of allMoves(state)) {
+    const score = -search(makeMove(state, from, to), depth, -Infinity, -bestScore) + Math.random() * (depth ? 1 : 80);
+    if (score > bestScore) { bestScore = score; best = [from, to]; }
+  }
+  play(...best);
 }
 
-function join(code) {
-  code = code.trim().toUpperCase();
-  if (code.length !== 6) return say('Enter the 6-character room code.');
-  if (!makePeer()) return;
-  conn = null; $('lobby').hidden = true;
-  say('Joining…');
-  peer.on('open', () => connect(peer.connect(PREFIX + code, { reliable: true }), 'b'));
-}
-
-$('offlineBtn').onclick = () => { peer?.destroy(); conn = null; start(false); };
-$('hostBtn').onclick = () => { conn = null; host(); };
-$('joinBtn').onclick = () => join($('codeInput').value);
-$('newBtn').onclick = () => {
-  if (!confirm('Start a new game?')) return;
-  if (online && conn?.open) conn.send({ type: 'new' });
-  else if (online) return;
-  reset();
+$('aiBtn').onclick = () => start(true);
+$('offlineBtn').onclick = () => start(false);
+$('newBtn').onclick = () => { if (confirm('Start a new game?')) reset(); };
+$('undoBtn').onclick = () => {
+  if (!history.length) return;
+  clearTimeout(timer);
+  do state = history.pop(); while (vsAI && state.t === 'b' && history.length);
+  sel = -1; targets = []; $('promo').hidden = true; render();
 };
-$('undoBtn').onclick = () => { if (history.length) { state = history.pop(); sel = -1; targets = []; render(); } };
 $('flipBtn').onclick = () => { flipped = !flipped; render(); };
-$('exitBtn').onclick = () => { peer?.destroy(); location.href = location.pathname; };
-
-const room = new URLSearchParams(location.search).get('room');
-if (room) join(room);
+$('exitBtn').onclick = () => { clearTimeout(timer); $('game').hidden = true; $('menu').hidden = false; };
